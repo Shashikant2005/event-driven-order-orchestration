@@ -1,0 +1,140 @@
+1> Make dirctories
+
+2> Create Evnets Object
+
+3>  Who Publishes Which Event (VERY IMPORTANT)
+Event	        Published By
+order.created  =>	Order Service
+payment.success	 => Payment Service
+payment.failed  =>	Payment Service
+vendor.accepted	 => Vendor Service
+vendor.rejected	=>  Vendor Service
+delivery.assigned => Delivery Service
+delivery.failed	=> Delivery Service
+order.confirmed	=>  Saga Orchestrator
+order.cancelled	=>  Saga Orchestrator
+payment.refunded => Payment Service
+
+4> Setup Rabitmq shared utitlity function
+
+start RabbitMQ : 
+
+  docker run -d \
+  --hostname rabbitmq \
+  --name rabbitmq \
+  -p 5672:5672 \
+  -p 15672:15672 \
+  rabbitmq:3-management
+  
+  //start Redis  ( First create network and then run container)
+  
+ docker run -d \
+  --name redis \
+  --network order-network \
+  -p 6379:6379 \
+  redis
+
+  //start mongoDb
+  docker run -d \
+  --name mongo \
+  -p 27017:27017 \
+  mongo
+
+ // start mongoExpress ( ui fo mongoDB)
+ docker run -d \
+  --name mongo-express \
+  -p 8081:8081 \
+  --link mongo:mongo \
+  -e ME_CONFIG_MONGODB_SERVER=mongo \
+  mongo-express
+
+
+
+5>
+
+ 🟢 STEP 1 — API GATEWAY (EXPRESS)
+🎯 Responsibility
+
+Entry point for clients
+
+Exposes REST APIs
+
+Forwards request to Order Service
+
+ 🟢 STEP 2 — ORDER SERVICE (EXPRESS + MONGODB + RABBITMQ) (Event : Producer)
+
+This is the core service.
+
+cd ../order-service
+npm init -y
+npm install express mongoose uuid amqplib
+
+order-service/
+│
+├── index.js
+├── db.js
+├── models/
+│   └── Order.js
+└── package.json
+
+
+🟢 STEP 3 — END-TO-END TEST
+Call API Gateway
+
+POST http://localhost:3000/orders
+
+Body:
+
+{
+  "customer": { "id": "CUST1", "name": "Test User" },
+  "items": [
+    { "itemId": "I1", "name": "Burger", "quantity": 2, "price": 150 }
+  ],
+  "deliveryAddress": { "city": "Pune", "pincode": "411001" },
+  "paymentMethod": "ONLINE",
+  "simulate": {
+    "paymentFailure": false,
+    "vendorReject": false,
+    "deliveryFail": false
+  }
+}
+Response:
+
+{
+  "orderId": "...",
+  "status": "PENDING",
+  "message": "Order created successfully"
+}
+
+
+4> Payment service
+
+🟢 PAYMENT SERVICE (Event Consumer)
+
+🎯 Responsibility
+
+Listen to order.created
+
+Simulate payment success/failure
+
+Save payment result in its own DB
+
+Publish:
+
+payment.success or
+
+payment.failed
+
+❌ No REST API
+✅ RabbitMQ consumer only
+
+2️⃣ Payment Service Structure
+payment-service/
+│
+├── index.js
+├── db.js
+├── models/
+│   └── Payment.js
+└── package.json
+
+// biild images in root via : docker build -t vendor-service:latest -f vendor-service/Dockerfile .

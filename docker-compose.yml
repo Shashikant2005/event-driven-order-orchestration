@@ -1,0 +1,150 @@
+version: "3.9"
+
+services:
+  # =========================
+  # Infrastructure Services
+  # =========================
+
+  mongo:
+    image: mongo:6.0
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - order-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - order-network
+
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+    networks:
+      - order-network
+
+  # =========================
+  # Core Microservices
+  # =========================
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    container_name: api-gateway
+    environment:
+       - ORDER_SERVICE_URL= http://order-service:3001
+    ports:
+      - "3000:3000"
+    depends_on:
+      - order-service
+      - payment-service
+      - vendor-service
+      - delivery-service
+    networks:
+      - order-network
+
+  order-service:
+    build:
+      context: .
+      dockerfile: order-service/Dockerfile
+    container_name: order-service
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/order-service-db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - mongo
+      - rabbitmq
+    networks:
+      - order-network
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    container_name: payment-service
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/payment-service-db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - mongo
+      - rabbitmq
+    networks:
+      - order-network
+
+  vendor-service:
+    build:
+      context: .
+      dockerfile: vendor-service/Dockerfile
+    container_name: vendor-service
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/vendor-service-db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - mongo
+      - rabbitmq
+    networks:
+      - order-network
+
+  delivery-service:
+    build:
+      context: .
+      dockerfile: delivery-service/Dockerfile
+    container_name: delivery-service
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/delivery-service-db
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - mongo
+      - rabbitmq
+    networks:
+      - order-network
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: notification-service/Dockerfile
+    container_name: notification-service
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+    depends_on:
+      - rabbitmq
+    networks:
+      - order-network
+
+  saga-orchestrator:
+    build:
+      context: .
+      dockerfile: saga-orchestrator/Dockerfile
+    container_name: saga-orchestrator
+    environment:
+      - RABBITMQ_URL=amqp://rabbitmq:5672
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    depends_on:
+      - rabbitmq
+      - redis
+    networks:
+      - order-network
+
+# =========================
+# Volumes
+# =========================
+volumes:
+  mongo_data:
+
+# =========================
+# Network
+# =========================
+networks:
+  order-network:
+    driver: bridge
